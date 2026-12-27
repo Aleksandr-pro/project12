@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<meta name="color-scheme" content="dark">
+<title>cortex</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot" id="health-dot" title="состояние сервиса"></span>
+    <h1>cortex</h1>
+  </div>
+  <div class="topbar-meta">
+    <span class="badge" id="model-badge">модель: —</span>
+    <span class="badge" id="audit-badge">аудит: —</span>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="panel" id="panel-search">
+    <form class="row" id="search-form">
+      <input id="search-input" type="search" placeholder="Поиск по памяти: «borrowing ownership»…"
+             autocomplete="off" enterkeyhint="search">
+      <button type="submit" class="btn">Искать</button>
+    </form>
+    <div class="hint">Ищем по заголовкам, текстам и тегам. Выдача — BM25, ничего не додумываем.</div>
+    <div id="search-results" class="cards"></div>
+  </section>
+
+  <section class="panel hidden" id="panel-units">
+    <div class="row wrap">
+      <button class="chip active" data-filter="all">все</button>
+      <button class="chip" data-filter="verified">проверенные</button>
+      <button class="chip" data-filter="unverified">непроверенные</button>
+      <span class="spacer"></span>
+      <button class="btn ghost" id="units-refresh">обновить</button>
+    </div>
+    <div id="units-list" class="cards"></div>
+    <details class="ingest-box">
+      <summary>Добавить в память</summary>
+      <div class="stack">
+        <div class="seg">
+          <button class="chip active" data-ingest-kind="url">ссылка</button>
+          <button class="chip" data-ingest-kind="text">текст</button>
+          <button class="chip" data-ingest-kind="path">файл/папка</button>
+        </div>
+        <input id="ingest-url" placeholder="https://… или путь вида src/lib.rs">
+        <input id="ingest-title" placeholder="заголовок (для текста)">
+        <textarea id="ingest-text" rows="4" placeholder="текст, который надо запомнить"></textarea>
+        <button class="btn" id="ingest-go">Добавить</button>
+        <pre id="ingest-result" class="result"></pre>
+      </div>
+    </details>
+  </section>
+
+  <section class="panel hidden" id="panel-tasks">
+    <form class="row" id="plan-form">
+      <input id="plan-goal" placeholder="Цель: «исправить проверку верификации шага»">
+      <button class="btn" type="submit">Спланировать</button>
+    </form>
+    <div id="plan-warning" class="warn hidden"></div>
+    <div id="tasks-list" class="cards"></div>
+  </section>
+
+  <section class="panel hidden" id="panel-ask">
+    <textarea id="ask-input" rows="4"
+      placeholder="Вопрос к памяти проекта. Ответ без контекста честно помечается гипотезой."></textarea>
+    <button class="btn wide" id="ask-go">Спросить</button>
+    <div id="ask-answer" class="answer hidden"></div>
+    <div class="hint">
+      Статус ответа — не украшение: <b>verified</b> только если за ним стоят факты,
+      проверенные командой; <b>inferred</b> — вывод из контекста; <b>hypothesis</b> — догадка.
+    </div>
+  </section>
+
+  <section class="panel hidden" id="panel-more">
+    <div class="stack">
+      <h2>Состояние</h2>
+      <div id="stats" class="kv"></div>
+
+      <h2>Модель</h2>
+      <div class="kv" id="model-view"></div>
+      <form class="stack" id="model-form">
+        <label>backend
+          <select id="model-backend">
+            <option value="llama-cpp">llama.cpp (локальный сервер)</option>
+            <option value="ollama">ollama</option>
+            <option value="fixture">fixture (без сети, для тестов)</option>
+          </select>
+        </label>
+        <label>base_url <input id="model-base-url"></label>
+        <label>model <input id="model-name"></label>
+        <label>model_path (путь к .gguf) <input id="model-path"></label>
+        <label>context_window <input id="model-context" type="number" min="64" step="64"></label>
+        <button class="btn" type="submit">Сохранить</button>
+        <pre id="model-result" class="result"></pre>
+      </form>
+
+      <h2>Обновление</h2>
+      <div class="stack">
+        <input id="update-url" placeholder="URL манифеста: https://…/manifest.json">
+        <div class="row">
+          <button class="btn" id="update-go">Проверить и применить</button>
+          <button class="btn ghost" id="update-rollback">Откатить</button>
+        </div>
+        <pre id="update-result" class="result"></pre>
+        <div class="hint">
+          Пакет скачивается в staging, сверяется по размеру и SHA-256, и только потом
+          становится на место. При любой ошибке не меняется ничего; прошлая версия
+          остаётся в <code>.bak</code> и возвращается откатом.
+        </div>
+      </div>
+
+      <h2>Журнал аудита</h2>
+      <div id="audit-list" class="cards"></div>
+
+      <h2>Самомодификация</h2>
+      <div id="self-log" class="cards"></div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+</main>
+
+<nav class="tabbar">
+  <button class="tab active" data-tab="search"><span>⌕</span>Поиск</button>
+  <button class="tab" data-tab="units"><span>▤</span>Память</button>
+  <button class="tab" data-tab="tasks"><span>✓</span>Задачи</button>
+  <button class="tab" data-tab="ask"><span>?</span>Вопрос</button>
+  <button class="tab" data-tab="more"><span>⚙</span>Ещё</button>
+</nav>
+
+<script src="/app.js"></script>
+</body>
+</html>

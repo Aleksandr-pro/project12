@@ -10,6 +10,7 @@ dependencies = [
  "cortex-ingest",
  "cortex-model",
  "cortex-planner",
+ "cortex-server",
  "cortex-store",
 ]
 
@@ -38,6 +39,17 @@ version = "0.1.0"
 dependencies = [
  "cortex-core",
  "cortex-model",
+ "cortex-store",
+]
+
+[[package]]
+name = "cortex-server"
+version = "0.1.0"
+dependencies = [
+ "cortex-core",
+ "cortex-ingest",
+ "cortex-model",
+ "cortex-planner",
  "cortex-store",
 ]
 

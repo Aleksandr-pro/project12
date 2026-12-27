@@ -168,7 +168,7 @@ fn self_modification_commits_on_success_and_rolls_back_on_failure() {
     std::fs::write(repo.join("base.txt"), "base\n").unwrap();
     run(&["add", "-A"]);
     run(&["commit", "-qm", "initial"]);
-    let before = String::from_utf8(
+    let _before = String::from_utf8(
         Command::new("git")
             .arg("-C")
             .arg(&repo)

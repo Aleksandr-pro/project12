@@ -1,0 +1,13 @@
+[package]
+name = "cortex-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Local HTTP/JSON API and mobile web interface for cortex."
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+cortex-store = { path = "../cortex-store" }
+cortex-model = { path = "../cortex-model" }
+cortex-ingest = { path = "../cortex-ingest" }
+cortex-planner = { path = "../cortex-planner" }

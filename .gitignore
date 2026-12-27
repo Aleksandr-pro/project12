@@ -12,6 +12,18 @@
 *.bin
 /models
 
+# Mobile runtime (downloaded UI / models land here)
+/.cortex-mobile
+
+# Android build output (the shell is source; APKs are built locally)
+/android/.gradle
+/android/build
+/android/app/build
+/android/local.properties
+*.apk
+*.ap_
+*.aab
+
 # Editor / OS noise
 *.swp
 .DS_Store

@@ -6,6 +6,7 @@ members = [
     "crates/cortex-model",
     "crates/cortex-ingest",
     "crates/cortex-planner",
+    "crates/cortex-server",
     "crates/cortex-cli",
 ]
 

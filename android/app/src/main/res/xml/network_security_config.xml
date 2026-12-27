@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  cortex talks HTTP on localhost / LAN by design (no TLS in the server).
+  Cleartext is therefore allowed, but only because the API is token-gated
+  off-loopback. Do not point this shell at the public internet.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

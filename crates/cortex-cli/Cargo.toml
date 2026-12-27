@@ -16,3 +16,4 @@ cortex-store = { path = "../cortex-store" }
 cortex-model = { path = "../cortex-model" }
 cortex-ingest = { path = "../cortex-ingest" }
 cortex-planner = { path = "../cortex-planner" }
+cortex-server = { path = "../cortex-server" }

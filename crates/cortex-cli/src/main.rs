@@ -17,6 +17,7 @@ use cortex_ingest::Ingester;
 use cortex_model::config::ModelConfig;
 use cortex_model::local::{BackendKind, LocalRuntime};
 use cortex_planner::{Planner, Proposal, SelfModifier, StepExecutor};
+use cortex_server::{ApiHandler, ServerConfig};
 use cortex_store::store::Store;
 
 const MODEL_BUDGET_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -77,6 +78,7 @@ fn run(args: &[String]) -> Result<u8> {
         "memory" => cmd_memory(&env, rest),
         "audit" => cmd_audit(&env, rest),
         "self" => cmd_self(&env, rest),
+        "server" => cmd_server(&env, rest),
         other => {
             eprintln!("unknown command: {}", other);
             print_help();
@@ -125,6 +127,12 @@ SELF-MODIFICATION:
   self log [--n N]                recent commits of this repository
   self apply <proposal.json>      apply, verify, commit — or roll back
   self rollback <commit>          reset the worktree to an earlier commit
+
+PHONE / WEB INTERFACE:
+  server [--port N] [--bind ADDR] [--token TOKEN]
+                                  local HTTP API + mobile web UI
+                                  (loopback by default; a non-loopback bind
+                                  requires --token, otherwise it refuses to start)
 
 ENVIRONMENT:
   CORTEX_ROOT, CORTEX_STORE, CORTEX_CONFIG override the default paths.
@@ -765,6 +773,96 @@ fn cmd_self(env: &Env, args: &[String]) -> Result<u8> {
             Ok(2)
         }
     }
+}
+
+// ---------------------------------------------------------------- server
+
+/// Start the local HTTP/JSON API and the mobile web interface.
+///
+/// Loopback needs no token. Binding anywhere else requires an explicit token:
+/// the phone interface exposes ingest, planning and self-modification, so an
+/// unauthenticated LAN listener would be an open door.
+fn cmd_server(env: &Env, args: &[String]) -> Result<u8> {
+    let mut port: u16 = 8765;
+    let mut bind: Option<String> = None;
+    let mut token: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--port" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("--port needs a value");
+                    return Ok(2);
+                }
+                port = args[i]
+                    .parse()
+                    .map_err(|_| Error::Config(format!("bad port: {}", args[i])))?;
+            }
+            "--bind" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("--bind needs a value");
+                    return Ok(2);
+                }
+                bind = Some(args[i].clone());
+            }
+            "--token" => {
+                i += 1;
+                if i >= args.len() {
+                    eprintln!("--token needs a value");
+                    return Ok(2);
+                }
+                token = Some(args[i].clone());
+            }
+            other => {
+                eprintln!("unknown server flag: {}", other);
+                eprintln!("usage: cortex server [--port N] [--bind ADDR] [--token TOKEN]");
+                return Ok(2);
+            }
+        }
+        i += 1;
+    }
+    let bind = bind.unwrap_or_else(|| "127.0.0.1".to_string());
+    let is_loopback = cortex_server::is_loopback(&bind);
+    let token = token
+        .or_else(|| std::env::var("CORTEX_TOKEN").ok())
+        .filter(|t| !t.is_empty());
+    if !is_loopback && token.is_none() {
+        eprintln!(
+            "refusing to bind {} without a token.\n\
+             This interface can ingest data, run plans and modify the repository,\n\
+             so pass --token <secret> (or set CORTEX_TOKEN).",
+            bind
+        );
+        return Ok(2);
+    }
+
+    let cfg = ServerConfig {
+        project_root: env.project_root.clone(),
+        store_root: env.store_root.clone(),
+        config_path: env.config_path.clone(),
+        cache_root: env.cache_root.clone(),
+        bind: bind.clone(),
+        port,
+        token,
+    };
+    let handler = ApiHandler::open(cfg)?;
+    let addr = format!("{}:{}", bind, port);
+    let listener = std::net::TcpListener::bind(&addr)
+        .map_err(|e| Error::Io(format!("cannot bind {}: {}", addr, e)))?;
+    println!("cortex server listening on http://{}", addr);
+    if is_loopback {
+        println!("loopback only — no token required.");
+    } else {
+        println!("bound outside loopback — requests need the bearer token.");
+    }
+    println!("mobile UI:  http://{}/", addr);
+    println!("api:        http://{}/api/v1/health", addr);
+    let shared: std::sync::Arc<std::sync::Mutex<dyn cortex_server::Handler>> =
+        std::sync::Arc::new(std::sync::Mutex::new(handler));
+    cortex_server::serve(listener, shared)?;
+    Ok(0)
 }
 
 // ---------------------------------------------------------------- helpers

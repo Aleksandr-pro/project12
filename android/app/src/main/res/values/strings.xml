@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">cortex</string>
+    <string name="settings">Сервер</string>
+    <string name="server_url">Адрес сервера</string>
+    <string name="server_url_hint">http://127.0.0.1:8765</string>
+    <string name="token">Токен (если сервер слушает не localhost)</string>
+    <string name="token_hint">тот же, что --token у cortex server</string>
+    <string name="save">Сохранить</string>
+    <string name="retry">Повторить</string>
+    <string name="cannot_reach">Сервер не отвечает. Запустите `cortex server` и проверьте адрес.</string>
+    <string name="help">Оболочка только открывает интерфейс. Память, модель и обновления живут в сервере — APK для этого переустанавливать не нужно.</string>
+</resources>
