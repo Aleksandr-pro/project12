@@ -93,21 +93,20 @@ jobs:
           set -euo pipefail
           gradle --version
           gradle :app:assembleDebug --no-daemon --stacktrace
-          find app/build/outputs/apk -name "*.apk" -printf "%p %s bytes\n"
+          find app/build/outputs -name "*.apk" -printf "%p %s bytes\n"
 
       - name: Package APK
         working-directory: ${{ github.workspace }}
         run: |
-          set -euo pipefail
+          set -eo pipefail
           mkdir -p dist
-          SRC="android/app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$SRC"
-          cp "$SRC" dist/cortex-0.1.0-debug.apk
+          find android/app/build/outputs -name "*.apk" -printf "%p %s bytes\n" || true
+          APK=$(find android/app/build/outputs -name "*.apk" | head -n 1)
+          echo "apk=$APK"
+          test -n "$APK"
+          test -f "$APK"
+          cp "$APK" dist/cortex-0.1.0-debug.apk
           sha256sum dist/cortex-0.1.0-debug.apk | tee dist/SHA256SUMS.txt
-          AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt"
-          if [ -x "$AAPT" ]; then
-            "$AAPT" dump badging dist/cortex-0.1.0-debug.apk | grep -E "^package:|^sdkVersion:|^targetSdkVersion:" | tee dist/badging.txt
-          fi
           ls -lh dist
 
       - name: Upload APK
