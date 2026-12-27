@@ -1,0 +1,9 @@
+[package]
+name = "cortex-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Model abstraction: swappable local runtimes, prompt building, structured-output validation."
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }

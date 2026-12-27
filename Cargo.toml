@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/cortex-core",
+    "crates/cortex-store",
+    "crates/cortex-model",
+    "crates/cortex-ingest",
+    "crates/cortex-planner",
+    "crates/cortex-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Aleksandr-pro/project12"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

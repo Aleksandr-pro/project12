@@ -1,0 +1,9 @@
+[package]
+name = "cortex-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Long-term memory: append-only JSONL store, provenance-preserving retrieval, audit chain."
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }

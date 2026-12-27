@@ -1,0 +1,10 @@
+[package]
+name = "cortex-ingest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ingestion of URLs, git repositories, local files and plain text into memory."
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+cortex-store = { path = "../cortex-store" }

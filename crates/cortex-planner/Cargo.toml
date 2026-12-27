@@ -1,0 +1,11 @@
+[package]
+name = "cortex-planner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Task decomposition, step execution, verification and reversible self-modification."
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+cortex-store = { path = "../cortex-store" }
+cortex-model = { path = "../cortex-model" }

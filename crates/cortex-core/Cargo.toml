@@ -1,0 +1,8 @@
+[package]
+name = "cortex-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Core domain types: provenance, confidence, epistemic status, knowledge units, tasks."
+
+[dependencies]
