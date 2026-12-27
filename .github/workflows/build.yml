@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   rust:
@@ -116,3 +116,35 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 60
+
+  publish:
+    name: Publish APK release
+    needs: [apk]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@v4
+        with:
+          name: cortex-apk
+          path: dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          NOTES=$'Debug APK оболочки cortex (WebView).\n\nУстановка: скачайте `cortex-0.1.0-debug.apk`, разрешите установку из неизвестных источников.\nНа телефоне или в той же Wi-Fi должен работать `cortex server`.\nИнтерфейс обновляется манифестом, без новой установки APK.\n\nПодпись — debug-ключ CI. Для чужих устройств нужен свой keystore.'
+          if gh release view cortex-mobile >/dev/null 2>&1; then
+            gh release upload cortex-mobile dist/cortex-0.1.0-debug.apk dist/SHA256SUMS.txt --clobber
+            gh release edit cortex-mobile --notes "$NOTES"
+          else
+            gh release create cortex-mobile dist/cortex-0.1.0-debug.apk dist/SHA256SUMS.txt \
+              --title "cortex mobile APK" \
+              --notes "$NOTES" \
+              --prerelease
+          fi
