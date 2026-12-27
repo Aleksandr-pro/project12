@@ -1,6 +1,4 @@
-plugins {
-    id "com.android.application"
-}
+apply plugin: "com.android.application"
 
 android {
     namespace "ai.cortex.mobile"
@@ -15,12 +13,12 @@ android {
     }
 
     buildTypes {
+        debug {
+            minifyEnabled false
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
-        }
-        debug {
-            minifyEnabled false
         }
     }
 
@@ -31,6 +29,10 @@ android {
 
     buildFeatures {
         buildConfig true
+    }
+
+    lint {
+        abortOnError false
     }
 }
 

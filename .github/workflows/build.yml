@@ -1,0 +1,119 @@
+name: Build
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Rust tests + release binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust 1.99.0
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.99.0 --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Test workspace (offline)
+        run: cargo test --workspace --offline
+
+      - name: Release binary (offline)
+        run: cargo build --release --offline
+
+      - name: Upload linux binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: cortex-linux-x64
+          path: target/release/cortex
+          if-no-files-found: error
+          retention-days: 30
+
+  apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    env:
+      BUILD_TOOLS: "34.0.0"
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Ensure Android SDK 34 is available
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          : "${ANDROID_HOME:=${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+          export ANDROID_HOME
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          if [ ! -d "$ANDROID_HOME/platforms/android-34" ] || [ ! -d "$ANDROID_HOME/build-tools/$BUILD_TOOLS" ]; then
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdline-tools.zip
+            unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools/"
+            rm -rf "$ANDROID_HOME/cmdline-tools/latest"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+            rm cmdline-tools.zip
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;$BUILD_TOOLS"
+          fi
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      - name: Install Gradle 8.9
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          curl -fL -sS https://github.com/gradle/gradle-distributions/releases/download/v8.9.0/gradle-8.9-bin.zip -o "$RUNNER_TEMP/gradle-8.9-bin.zip"
+          unzip -q "$RUNNER_TEMP/gradle-8.9-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.9/bin" >> "$GITHUB_PATH"
+
+      - name: Assemble debug APK
+        run: |
+          set -euo pipefail
+          gradle --version
+          gradle :app:assembleDebug --no-daemon --stacktrace
+          find app/build/outputs/apk -name "*.apk" -printf "%p %s bytes\n"
+
+      - name: Package APK
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -f "$SRC"
+          cp "$SRC" dist/cortex-0.1.0-debug.apk
+          sha256sum dist/cortex-0.1.0-debug.apk | tee dist/SHA256SUMS.txt
+          AAPT="$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt"
+          if [ -x "$AAPT" ]; then
+            "$AAPT" dump badging dist/cortex-0.1.0-debug.apk | grep -E "^package:|^sdkVersion:|^targetSdkVersion:" | tee dist/badging.txt
+          fi
+          ls -lh dist
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cortex-apk
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 60

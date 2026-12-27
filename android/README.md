@@ -16,14 +16,16 @@
 
 ## Сборка
 
-Нужен Android SDK (API 34) и JDK 17. В этой среде SDK нет — APK здесь
-намеренно не собирается. На машине с Android Studio:
+APK собирается **GitHub Actions** на каждый push в `main` и `arena/**`
+(workflow `.github/workflows/build.yml`). Артефакт: `cortex-apk` →
+`cortex-0.1.0-debug.apk`.
+
+Локально, если есть Android SDK (API 34) и JDK 17:
 
 ```bash
-# Android Studio: Open → android/
-# или, если есть wrapper/SDK:
 cd android
-./gradlew :app:assembleDebug
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+gradle :app:assembleDebug
 ```
 
 Результат: `app/build/outputs/apk/debug/app-debug.apk`. Подпись debug-ключом
