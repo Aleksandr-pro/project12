@@ -60,7 +60,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Ensure Android SDK 34 + NDK
+      - name: Ensure Android SDK 34 is available
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
@@ -68,24 +68,24 @@ jobs:
           export ANDROID_HOME
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
+          if [ ! -d "$ANDROID_HOME/platforms/android-34" ] || [ ! -d "$ANDROID_HOME/build-tools/$BUILD_TOOLS" ]; then
             mkdir -p "$ANDROID_HOME/cmdline-tools"
             wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdline-tools.zip
             unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools/"
             rm -rf "$ANDROID_HOME/cmdline-tools/latest"
             mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
             rm cmdline-tools.zip
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;$BUILD_TOOLS"
           fi
-          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SM" --licenses > /dev/null
-          "$SM" "platform-tools" "platforms;android-34" "build-tools;$BUILD_TOOLS"
-          NDK_PKG=$("$SM" --list 2>/dev/null | awk '/^[[:space:]]*ndk;[0-9]/{print $1}' | sort -V | tail -1)
-          echo "installing NDK package: ${NDK_PKG:-ndk;26.3.11579264}"
-          "$SM" "${NDK_PKG:-ndk;26.3.11579264}"
-          NDK_DIR=$(ls -d "$ANDROID_HOME/ndk"/* | sort -V | tail -1)
-          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
-          echo "NDK at $NDK_DIR"
+
+      - name: Install NDK
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+          add-to-path: false
 
       - name: Install Rust 1.99.0 + Android target
         working-directory: ${{ github.workspace }}
@@ -97,6 +97,8 @@ jobs:
 
       - name: Cross-compile cortex for arm64-v8a
         working-directory: ${{ github.workspace }}
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
           NDK="${ANDROID_NDK_HOME}"
