@@ -38,4 +38,18 @@ final class Prefs {
                 .putString(TOKEN, token == null ? "" : token.trim())
                 .apply();
     }
+
+    /** Loopback means the core inside this APK, not a computer on the desk. */
+    static boolean usesEmbeddedCore(Context ctx) {
+        try {
+            android.net.Uri u = android.net.Uri.parse(url(ctx));
+            String host = u.getHost();
+            return host == null
+                    || host.equals("127.0.0.1")
+                    || host.equals("localhost")
+                    || host.equals("::1");
+        } catch (Exception e) {
+            return true;
+        }
+    }
 }

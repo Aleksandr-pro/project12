@@ -1,8 +1,8 @@
 # Оболочка APK
 
-Это не второе приложение cortex. Это WebView, который открывает уже
-работающий `cortex server`. Интерфейс, модель и ядро обновляются **не через
-магазин**, а через манифест сервера (см. `docs/MOBILE.md`).
+Это тот же cortex. APK с GitHub Actions содержит ядро (`libcortex.so`)
+и при запуске поднимает его на `127.0.0.1:8765`. WebView открывает этот
+адрес. Интерфейс можно обновить манифестом, без новой установки APK.
 
 Пересобирать APK нужно только если меняется сама оболочка (разрешения,
 экран адреса, обработка ссылок).
@@ -17,8 +17,9 @@
 ## Сборка
 
 APK собирается **GitHub Actions** на каждый push в `main` и `arena/**`
-(workflow `.github/workflows/build.yml`). Артефакт: `cortex-apk` →
-`cortex-0.1.0-debug.apk`.
+(workflow `.github/workflows/build.yml`): cross-compile ядра под
+`aarch64-linux-android`, упаковка в `jniLibs`, сборка APK.
+Артефакт и релиз: `cortex-debug.apk`.
 
 Локально, если есть Android SDK (API 34) и JDK 17:
 

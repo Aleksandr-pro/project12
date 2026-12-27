@@ -112,9 +112,11 @@ cortex server                          # http://127.0.0.1:8765
 cortex server --bind 0.0.0.0 --token "$CORTEX_TOKEN"
 ```
 
-С телефона: поставить оболочку из `android/` и открыть этот адрес.
-Интерфейс, модель и ядро обновляются манифестом с проверкой SHA-256 —
-переустанавливать APK для этого не нужно. Подробности: [docs/MOBILE.md](docs/MOBILE.md).
+С телефона: APK с GitHub Actions уже содержит ядро и поднимает его
+на `127.0.0.1:8765` само. Скачать: релиз
+[cortex-mobile](https://github.com/Aleksandr-pro/project12/releases/tag/cortex-mobile).
+Интерфейс обновляется манифестом без переустановки APK. Подробности:
+[docs/MOBILE.md](docs/MOBILE.md).
 
 ## Честная разметка
 

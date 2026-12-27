@@ -15,18 +15,21 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import android.app.Activity;
 
 /**
- * Thin WebView around `cortex server`. The interface itself is served by
- * the core and can be updated without shipping a new APK.
+ * WebView around the local cortex core. On loopback the core is started
+ * from this APK; a remote URL talks to a server on another machine.
  */
 public class MainActivity extends Activity {
     private WebView web;
     private LinearLayout error;
     private TextView errorText;
+    private ProgressBar progress;
+    private String loadedUrl;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,6 +38,7 @@ public class MainActivity extends Activity {
         web = findViewById(R.id.webview);
         error = findViewById(R.id.error);
         errorText = findViewById(R.id.error_text);
+        progress = findViewById(R.id.progress);
 
         ImageButton settings = findViewById(R.id.settings);
         settings.setOnClickListener(v ->
@@ -48,8 +52,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Returning from settings: pick up a new URL/token.
-        if (web.getUrl() == null || !web.getUrl().startsWith(Prefs.url(this))) {
+        if (loadedUrl == null || !Prefs.url(this).equals(loadedUrl)) {
             load();
         }
     }
@@ -75,32 +78,64 @@ public class MainActivity extends Activity {
                 if (uri.getHost() != null && uri.getHost().equals(origin.getHost())) {
                     return false;
                 }
-                // Anything else stays out of this WebView — this shell is not a browser.
                 return true;
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                error.setVisibility(View.GONE);
-                web.setVisibility(View.VISIBLE);
+                showWeb();
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError err) {
                 if (request.isForMainFrame()) {
-                    web.setVisibility(View.GONE);
-                    error.setVisibility(View.VISIBLE);
-                    errorText.setText(getString(R.string.cannot_reach)
-                            + "\n\n" + Prefs.url(MainActivity.this));
+                    showStatus(getString(R.string.cannot_reach)
+                            + "\n\n" + Prefs.url(MainActivity.this), false);
                 }
             }
         });
     }
 
     private void load() {
+        String url = Prefs.url(this);
+        loadedUrl = url;
+        if (Prefs.usesEmbeddedCore(this)) {
+            showStatus(getString(R.string.starting_core), true);
+            CortexService.ensure(this);
+            new Thread(() -> {
+                boolean ok = CortexService.waitUntilReady(20_000);
+                runOnUiThread(() -> {
+                    if (ok) {
+                        showWeb();
+                        web.loadUrl(url + "/");
+                    } else {
+                        String detail = CortexService.lastError();
+                        showStatus(
+                                getString(R.string.cannot_start)
+                                        + (detail.isEmpty() ? "" : "\n\n" + detail),
+                                false
+                        );
+                    }
+                });
+            }, "cortex-wait").start();
+            return;
+        }
+        showWeb();
+        web.loadUrl(url + "/");
+    }
+
+    private void showWeb() {
         error.setVisibility(View.GONE);
+        progress.setVisibility(View.GONE);
         web.setVisibility(View.VISIBLE);
-        web.loadUrl(Prefs.url(this) + "/");
+    }
+
+    private void showStatus(String msg, boolean spinning) {
+        web.setVisibility(View.GONE);
+        error.setVisibility(View.VISIBLE);
+        errorText.setText(msg);
+        progress.setVisibility(spinning ? View.VISIBLE : View.GONE);
+        findViewById(R.id.retry).setVisibility(spinning ? View.GONE : View.VISIBLE);
     }
 
     @Override
@@ -112,10 +147,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /**
-     * Read-only bridge so the page can pick up the token the user typed in
-     * settings, without us intercepting POST bodies.
-     */
     public class Shell {
         @JavascriptInterface
         public String token() {

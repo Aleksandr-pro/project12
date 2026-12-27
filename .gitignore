@@ -20,6 +20,7 @@
 /android/build
 /android/app/build
 /android/local.properties
+/android/app/src/main/jniLibs/
 *.apk
 *.ap_
 *.aab

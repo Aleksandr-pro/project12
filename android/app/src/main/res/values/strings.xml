@@ -4,10 +4,12 @@
     <string name="settings">Сервер</string>
     <string name="server_url">Адрес сервера</string>
     <string name="server_url_hint">http://127.0.0.1:8765</string>
-    <string name="token">Токен (если сервер слушает не localhost)</string>
+    <string name="token">Токен (только если это не этот телефон)</string>
     <string name="token_hint">тот же, что --token у cortex server</string>
     <string name="save">Сохранить</string>
     <string name="retry">Повторить</string>
-    <string name="cannot_reach">Сервер не отвечает. Запустите `cortex server` и проверьте адрес.</string>
-    <string name="help">Оболочка только открывает интерфейс. Память, модель и обновления живут в сервере — APK для этого переустанавливать не нужно.</string>
+    <string name="starting_core">Запускаю локальное ядро…</string>
+    <string name="cannot_start">Не удалось запустить ядро на этом телефоне.</string>
+    <string name="cannot_reach">Сервер не отвечает. Проверьте адрес во вкладке с шестерёнкой.</string>
+    <string name="help">127.0.0.1 — это ЭТОТ телефон: ядро уже внутри APK, интернет не нужен.\n\nЧтобы открыть cortex с компьютера в той же Wi-Fi — укажите http://IP-компьютера:8765 и токен.\n\nМодель подключается отдельно (вкладка «Ещё»); без неё работают память и поиск.</string>
 </resources>

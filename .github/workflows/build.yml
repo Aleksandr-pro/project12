@@ -60,7 +60,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Ensure Android SDK 34 is available
+      - name: Ensure Android SDK 34 + NDK
         working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
@@ -68,17 +68,55 @@ jobs:
           export ANDROID_HOME
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          if [ ! -d "$ANDROID_HOME/platforms/android-34" ] || [ ! -d "$ANDROID_HOME/build-tools/$BUILD_TOOLS" ]; then
+          if [ ! -d "$ANDROID_HOME/cmdline-tools/latest" ]; then
             mkdir -p "$ANDROID_HOME/cmdline-tools"
             wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdline-tools.zip
             unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools/"
             rm -rf "$ANDROID_HOME/cmdline-tools/latest"
             mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
             rm cmdline-tools.zip
-            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "platforms;android-34" "build-tools;$BUILD_TOOLS"
           fi
+          SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SM" --licenses > /dev/null
+          "$SM" "platform-tools" "platforms;android-34" "build-tools;$BUILD_TOOLS"
+          NDK_PKG=$("$SM" --list 2>/dev/null | awk '/^[[:space:]]*ndk;[0-9]/{print $1}' | sort -V | tail -1)
+          echo "installing NDK package: ${NDK_PKG:-ndk;26.3.11579264}"
+          "$SM" "${NDK_PKG:-ndk;26.3.11579264}"
+          NDK_DIR=$(ls -d "$ANDROID_HOME/ndk"/* | sort -V | tail -1)
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          echo "NDK at $NDK_DIR"
+
+      - name: Install Rust 1.99.0 + Android target
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.99.0 --profile minimal
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          "$HOME/.cargo/bin/rustup" target add aarch64-linux-android
+
+      - name: Cross-compile cortex for arm64-v8a
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          NDK="${ANDROID_NDK_HOME}"
+          PRE="$NDK/toolchains/llvm/prebuilt/linux-x86_64"
+          LINKER="$PRE/bin/aarch64-linux-android24-clang"
+          if [ ! -x "$LINKER" ]; then
+            LINKER=$(ls "$PRE/bin"/aarch64-linux-android*-clang | grep -v clang++ | sort | tail -1)
+          fi
+          echo "linker=$LINKER"
+          test -x "$LINKER"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$LINKER"
+          export CC_aarch64_linux_android="$LINKER"
+          export AR_aarch64_linux_android="$PRE/bin/llvm-ar"
+          export RUSTFLAGS="-C panic=abort -C link-arg=-Wl,-z,max-page-size=16384"
+          cargo build --release --target aarch64-linux-android --offline
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/cortex android/app/src/main/jniLibs/arm64-v8a/libcortex.so
+          chmod +x android/app/src/main/jniLibs/arm64-v8a/libcortex.so
+          ls -lh android/app/src/main/jniLibs/arm64-v8a/libcortex.so
+          file android/app/src/main/jniLibs/arm64-v8a/libcortex.so || true
 
       - name: Install Gradle 8.9
         working-directory: ${{ github.workspace }}
@@ -91,6 +129,7 @@ jobs:
       - name: Assemble debug APK
         run: |
           set -euo pipefail
+          test -f app/src/main/jniLibs/arm64-v8a/libcortex.so
           gradle --version
           gradle :app:assembleDebug --no-daemon --stacktrace
           find app/build/outputs -name "*.apk" -printf "%p %s bytes\n"
@@ -100,13 +139,15 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p dist
-          find android/app/build/outputs -name "*.apk" -printf "%p %s bytes\n" || true
           APK=$(find android/app/build/outputs -name "*.apk" | head -n 1)
           echo "apk=$APK"
-          test -n "$APK"
-          test -f "$APK"
-          cp "$APK" dist/cortex-0.1.0-debug.apk
-          sha256sum dist/cortex-0.1.0-debug.apk | tee dist/SHA256SUMS.txt
+          test -n "$APK" && test -f "$APK"
+          unzip -l "$APK" | grep libcortex.so
+          SIZE=$(stat -c%s "$APK")
+          echo "size=$SIZE"
+          test "$SIZE" -gt 500000
+          cp "$APK" dist/cortex-debug.apk
+          sha256sum dist/cortex-debug.apk | tee dist/SHA256SUMS.txt
           ls -lh dist
 
       - name: Upload APK
@@ -138,12 +179,12 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh dist
-          NOTES=$'Debug APK оболочки cortex (WebView).\n\nУстановка: скачайте `cortex-0.1.0-debug.apk`, разрешите установку из неизвестных источников.\nНа телефоне или в той же Wi-Fi должен работать `cortex server`.\nИнтерфейс обновляется манифестом, без новой установки APK.\n\nПодпись — debug-ключ CI. Для чужих устройств нужен свой keystore.'
+          NOTES=$'## cortex на телефоне (0.1.1)\n\nВ APK теперь **вшито ядро**. 127.0.0.1 — это этот телефон, интернет не нужен.\n\n1. Удалите предыдущую сборку один раз (сменилась постоянная подпись).\n2. Установите `cortex-debug.apk`.\n3. Откройте приложение — должно появиться «Запускаю локальное ядро…», затем интерфейс.\n\nПамять и поиск работают сразу. Ответы модели — после настройки во вкладке «Ещё» (локальный llama.cpp / ollama, до 2 ГБ).\n\nЕсли ставите поверх с компьютера в Wi-Fi: шестерёнка → `http://IP:8765` и токен.'
           if gh release view cortex-mobile >/dev/null 2>&1; then
-            gh release upload cortex-mobile dist/cortex-0.1.0-debug.apk dist/SHA256SUMS.txt --clobber
-            gh release edit cortex-mobile --notes "$NOTES"
+            gh release upload cortex-mobile dist/cortex-debug.apk dist/SHA256SUMS.txt --clobber
+            gh release edit cortex-mobile --title "cortex mobile APK" --notes "$NOTES"
           else
-            gh release create cortex-mobile dist/cortex-0.1.0-debug.apk dist/SHA256SUMS.txt \
+            gh release create cortex-mobile dist/cortex-debug.apk dist/SHA256SUMS.txt \
               --title "cortex mobile APK" \
               --notes "$NOTES" \
               --prerelease
