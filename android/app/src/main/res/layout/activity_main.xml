@@ -73,5 +73,67 @@
                 android:layout_marginTop="16dp"
                 android:text="@string/retry" />
         </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/setup"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="24dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/setup_title"
+                    android:textColor="#e6edf3"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/setup_body"
+                    android:textColor="#c9d1d9"
+                    android:textSize="15sp" />
+
+                <Button
+                    android:id="@+id/dl_qwen"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="@string/dl_qwen" />
+
+                <Button
+                    android:id="@+id/dl_tiny"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/dl_tiny" />
+
+                <ProgressBar
+                    android:id="@+id/dl_bar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:max="1000"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/dl_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:textColor="#8b949e"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </ScrollView>
     </FrameLayout>
 </LinearLayout>

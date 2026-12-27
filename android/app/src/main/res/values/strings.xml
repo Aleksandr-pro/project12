@@ -8,8 +8,13 @@
     <string name="token_hint">тот же, что --token у cortex server</string>
     <string name="save">Сохранить</string>
     <string name="retry">Повторить</string>
-    <string name="starting_core">Запускаю локальное ядро…</string>
+    <string name="starting_core">Запускаю ядро…</string>
+    <string name="starting_llama">Загружаю нейросеть в память…</string>
     <string name="cannot_start">Не удалось запустить ядро на этом телефоне.</string>
     <string name="cannot_reach">Сервер не отвечает. Проверьте адрес во вкладке с шестерёнкой.</string>
-    <string name="help">127.0.0.1 — это ЭТОТ телефон: ядро уже внутри APK, интернет не нужен.\n\nЧтобы открыть cortex с компьютера в той же Wi-Fi — укажите http://IP-компьютера:8765 и токен.\n\nМодель подключается отдельно (вкладка «Ещё»); без неё работают память и поиск.</string>
+    <string name="setup_title">Нейросеть ещё не на телефоне</string>
+    <string name="setup_body">Cortex — это система вокруг модели, а не сама модель. Веса (GGUF) качаются один раз, лежат в памяти приложения, лимит 2 ГБ. После загрузки всё работает локально, без облака.\n\nНужен интернет только на эту загрузку. Дальше — Wi-Fi не обязателен.</string>
+    <string name="dl_qwen">Скачать Qwen2.5-Coder 1.5B (~1 ГБ)</string>
+    <string name="dl_tiny">Скачать TinyLlama 1.1B (~0.7 ГБ), если мало места</string>
+    <string name="help">127.0.0.1 — этот телефон.\nМодель скачивается отдельно (не в APK): лимит 2 ГБ.\nЧтобы открыть cortex с компьютера: http://IP:8765 и токен.</string>
 </resources>
