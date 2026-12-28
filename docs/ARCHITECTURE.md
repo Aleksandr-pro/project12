@@ -82,11 +82,12 @@ pub trait Runtime: Send + Sync {
 
 Реализации:
 
-- `LocalRuntime` — `llama-server` (`POST /completion`) или Ollama
-  (`POST /api/generate`) по HTTP на `127.0.0.1`. Если сервера нет, ошибка пишет
-  об этом прямо и **не** переключается на облако;
-- `FixtureRuntime` — заранее заданные ответы; на нём прогоняется вся логика без
-  модели.
+- `NativeRuntime` — **наша** GPT на чистом Rust, веса в `*.cortexnet`. Это
+  продукт и телефонный путь. Обучение — next-byte на тексте из памяти;
+- `LocalRuntime` — необязательный HTTP к llama.cpp или Ollama на localhost.
+  Это не наша сеть;
+- `FixtureRuntime` — заранее заданные ответы; на нём прогоняется логика без
+  весов.
 
 Конфигурация — `cortex.json`. Смена модели = правка конфига.
 

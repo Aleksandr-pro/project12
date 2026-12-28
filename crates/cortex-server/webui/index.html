@@ -88,16 +88,18 @@
       <form class="stack" id="model-form">
         <label>backend
           <select id="model-backend">
-            <option value="llama-cpp">llama.cpp (локальный сервер)</option>
-            <option value="ollama">ollama</option>
+            <option value="native">cortex-native (своя сеть на Rust)</option>
             <option value="fixture">fixture (без сети, для тестов)</option>
+            <option value="llama-cpp">llama.cpp (не наша сеть)</option>
+            <option value="ollama">ollama (не наша сеть)</option>
           </select>
         </label>
         <label>base_url <input id="model-base-url"></label>
         <label>model <input id="model-name"></label>
-        <label>model_path (путь к .gguf) <input id="model-path"></label>
-        <label>context_window <input id="model-context" type="number" min="64" step="64"></label>
+        <label>model_path (путь к .cortexnet) <input id="model-path"></label>
+        <label>context_window <input id="model-context" type="number" min="32" step="32"></label>
         <button class="btn" type="submit">Сохранить</button>
+        <button class="btn ghost" type="button" id="model-train">Дообучить на памяти</button>
         <pre id="model-result" class="result"></pre>
       </form>
 

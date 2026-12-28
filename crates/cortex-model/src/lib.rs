@@ -5,17 +5,19 @@
 //! concrete engine. Swapping the model means editing `cortex.json`, not
 //! rebuilding the system.
 //!
-//! Two ships-with-the-product runtimes are provided:
+//! Ships-with-the-product runtimes:
 //!
-//! * [`LocalRuntime`] talks to a local llama.cpp server or an Ollama daemon over
-//!   plain HTTP on localhost. No cloud API is involved or required.
-//! * [`FixtureRuntime`] replays canned answers, so the whole pipeline is testable
-//!   without a model at all.
+//! * [`NativeRuntime`] — our own GPT, pure Rust, weights in `*.cortexnet`.
+//!   This is the default and the phone path.
+//! * [`LocalRuntime`] — optional HTTP to a local llama.cpp or Ollama daemon.
+//!   Not the product neural net.
+//! * [`FixtureRuntime`] — canned answers so the pipeline is testable without weights.
 
 pub mod config;
 pub mod fixture;
 pub mod http;
 pub mod local;
+pub mod native;
 pub mod prompt;
 pub mod runtime;
 pub mod structured;
@@ -24,5 +26,6 @@ pub use config::ModelConfig;
 pub use fixture::FixtureRuntime;
 pub use http::{HttpClient, HttpResponse};
 pub use local::{BackendKind, LocalRuntime};
+pub use native::NativeRuntime;
 pub use prompt::Prompt;
-pub use runtime::{Completion, CompletionRequest, Runtime};
+pub use runtime::{Completion, CompletionRequest, Runtime, TrainReport};

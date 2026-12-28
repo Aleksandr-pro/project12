@@ -16,6 +16,7 @@ use cortex_core::unit::KnowledgeKind;
 use cortex_ingest::Ingester;
 use cortex_model::config::ModelConfig;
 use cortex_model::local::{BackendKind, LocalRuntime};
+use cortex_model::native::NativeRuntime;
 use cortex_planner::{Planner, Proposal, SelfModifier, StepExecutor};
 use cortex_server::{ApiHandler, ServerConfig};
 use cortex_store::store::Store;
@@ -113,6 +114,7 @@ MEMORY:
 MODEL:
   model show                      print the current model configuration
   model set <key> <value>         change backend/url/name/path/ctx/fixture-default
+  model train [steps]             train the in-process Rust net on memory
 
 REASONING:
   ask <question...>               answer from memory, honestly labelled
@@ -164,7 +166,7 @@ fn cmd_init(env: &Env, args: &[String]) -> Result<u8> {
         println!("wrote default model config to {}", env.config_path.display());
     }
     println!(
-        "\nNext: point the model at a local runtime, e.g.\n  cortex model set backend llama-cpp\n  cortex model set url http://127.0.0.1:8080\n  cortex model set name qwen2.5-coder:1.5b\n  cortex doctor"
+        "\nThe neural net is ours, in-process Rust (backend=native).\n  cortex model train 80\n  cortex doctor\n  cortex ask \"что такое provenance?\""
     );
     Ok(0)
 }
@@ -221,26 +223,45 @@ fn cmd_doctor(env: &Env) -> Result<u8> {
 
     match cfg.backend.as_str() {
         "fixture" => println!("  model status: fixture runtime (no model server needed)"),
-        other => {
-            let kind = BackendKind::from_str(other).unwrap();
-            let rt = LocalRuntime::new(
-                kind,
-                cfg.base_url.clone(),
-                cfg.model.clone(),
-                cfg.context_window,
-            )
-            .with_timeout(std::time::Duration::from_secs(3));
-            match rt.ping() {
-                Ok(true) => println!("  model status: reachable at {}", cfg.base_url),
-                _ => {
-                    println!(
-                        "  model status: NOT reachable at {} — start llama.cpp/Ollama or switch backend",
-                        cfg.base_url
-                    );
-                    problems += 1;
-                }
+        "native" => {
+            let p = cfg.weights_path();
+            if p.exists() {
+                println!(
+                    "  model status: native Rust net at {}",
+                    p.display()
+                );
+            } else {
+                println!(
+                    "  model status: native Rust net (weights will be created at {})",
+                    p.display()
+                );
             }
         }
+        other => match BackendKind::from_str(other) {
+            Some(kind) => {
+                let rt = LocalRuntime::new(
+                    kind,
+                    cfg.base_url.clone(),
+                    cfg.model.clone(),
+                    cfg.context_window,
+                )
+                .with_timeout(std::time::Duration::from_secs(3));
+                match rt.ping() {
+                    Ok(true) => println!("  model status: reachable at {}", cfg.base_url),
+                    _ => {
+                        println!(
+                            "  model status: NOT reachable at {} — start llama.cpp/Ollama or switch backend to native",
+                            cfg.base_url
+                        );
+                        problems += 1;
+                    }
+                }
+            }
+            None => {
+                println!("  model status: unknown backend {}", other);
+                problems += 1;
+            }
+        },
     }
 
     if let Some(path) = &cfg.model_path {
@@ -255,6 +276,12 @@ fn cmd_doctor(env: &Env) -> Result<u8> {
                     );
                     problems += 1;
                 }
+            }
+            Err(_) if cfg.backend == "native" => {
+                println!(
+                    "  model file:   {} will be created on first use",
+                    path
+                );
             }
             Err(_) => {
                 println!("  model file:   {} not found", path);
@@ -341,6 +368,39 @@ fn cmd_model(env: &Env, args: &[String]) -> Result<u8> {
             cfg.save(&env.config_path)?;
             println!("updated {}:", key);
             println!("{}", cfg.to_json().to_pretty());
+            Ok(0)
+        }
+        "train" => {
+            let steps = args
+                .get(1)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(80);
+            let cfg = ModelConfig::load(&env.config_path).unwrap_or_default();
+            if cfg.backend != "native" {
+                eprintln!(
+                    "train only works with backend=native (current: {}).\n  cortex model set backend native",
+                    cfg.backend
+                );
+                return Ok(2);
+            }
+            let mut texts = Vec::new();
+            if env.store_root.join("project.json").exists() {
+                let store = Store::open(&env.store_root)?;
+                for u in store.units() {
+                    texts.push(format!("{}\n{}", u.title, u.body));
+                }
+            }
+            println!(
+                "training native net for {} steps on {} memory unit(s)…",
+                steps,
+                texts.len()
+            );
+            let rt = NativeRuntime::open_or_create(&cfg.weights_path())?;
+            let r = rt.train_on(&texts, steps)?;
+            println!(
+                "done: loss {:.3} -> {:.3}, {} bytes, {}",
+                r.loss_start, r.loss_end, r.bytes_seen, r.path
+            );
             Ok(0)
         }
         other => {

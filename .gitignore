@@ -8,6 +8,7 @@
 
 # Local model files (large, never commit)
 *.gguf
+*.cortexnet
 *.safetensors
 *.bin
 /models

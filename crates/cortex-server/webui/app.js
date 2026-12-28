@@ -405,6 +405,19 @@ $("#model-form").addEventListener("submit", async (e) => {
   }
 });
 
+$("#model-train").addEventListener("click", async () => {
+  const out = $("#model-result");
+  out.textContent = "обучаю свою сеть на памяти…";
+  try {
+    const r = await api("POST", "/api/v1/model/train", { steps: 80 });
+    out.textContent = JSON.stringify(r, null, 2);
+    toast("Сеть дообучена на памяти проекта", "ok");
+    loadHealth();
+  } catch (err) {
+    out.textContent = err.message;
+  }
+});
+
 $("#update-go").addEventListener("click", async () => {
   const url = $("#update-url").value.trim();
   const out = $("#update-result");

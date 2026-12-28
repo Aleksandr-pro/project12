@@ -12,6 +12,7 @@ use cortex_core::task::Task;
 use cortex_core::unit::KnowledgeUnit;
 use cortex_ingest::Ingester;
 use cortex_model::config::ModelConfig;
+use cortex_model::native::NativeRuntime;
 use cortex_model::runtime::Runtime;
 use cortex_planner::{Planner, Proposal, SelfModifier, StepExecutor};
 use cortex_store::store::Store;
@@ -91,13 +92,32 @@ impl ApiHandler {
                 .unwrap_or_else(|| "cortex".to_string());
             Store::create(&cfg.store_root, &name, &cfg.project_root.display().to_string())?
         };
-        let model = if cfg.config_path.exists() {
+        let mut model = if cfg.config_path.exists() {
             ModelConfig::load(&cfg.config_path)?
         } else {
-            let m = ModelConfig::default();
+            let mut m = ModelConfig::default();
+            m.model_path = Some(
+                cfg.project_root
+                    .join("cortex.cortexnet")
+                    .display()
+                    .to_string(),
+            );
             m.save(&cfg.config_path)?;
             m
         };
+        if model.backend == "native" {
+            if model.model_path.as_ref().map(|s| s.is_empty()).unwrap_or(true) {
+                model.model_path = Some(
+                    cfg.project_root
+                        .join("cortex.cortexnet")
+                        .display()
+                        .to_string(),
+                );
+                let _ = model.save(&cfg.config_path);
+            }
+            // Create/load weights before we accept HTTP so the first ask is the net.
+            NativeRuntime::open_or_create(&model.weights_path())?;
+        }
         let token = cfg.token.clone();
         Ok(ApiHandler {
             cfg,
@@ -279,6 +299,10 @@ impl ApiHandler {
                             ("backend", Json::s(self.model.backend.clone())),
                             ("name", Json::s(self.model.model.clone())),
                             ("base_url", Json::s(self.model.base_url.clone())),
+                            (
+                                "in_process",
+                                Json::Bool(self.model.backend == "native"),
+                            ),
                         ]),
                     ),
                     ("store", self.store_json()),
@@ -562,6 +586,44 @@ impl ApiHandler {
 
             ("GET", "model") => Some(Response::json(200, &self.model.to_json())),
 
+            ("POST", "model") if tail.first().map(|s| s.as_str()) == Some("train") => {
+                if self.model.backend != "native" {
+                    return Some(Response::error(
+                        400,
+                        "train only works with backend=native",
+                    ));
+                }
+                let steps = req
+                    .body_json()
+                    .and_then(|v| v.get("steps").and_then(|x| x.as_usize()))
+                    .unwrap_or(80);
+                let texts: Vec<String> = self
+                    .store
+                    .units()
+                    .iter()
+                    .map(|u| format!("{}\n{}", u.title, u.body))
+                    .collect();
+                let rt = match NativeRuntime::open_or_create(&self.model.weights_path()) {
+                    Ok(rt) => rt,
+                    Err(e) => return Some(Response::error(500, &e.to_string())),
+                };
+                Some(match rt.train_on(&texts, steps) {
+                    Ok(r) => Response::json(
+                        200,
+                        &Json::obj(vec![
+                            ("ok", Json::Bool(true)),
+                            ("steps", Json::u(r.steps as u64)),
+                            ("loss_start", Json::f(r.loss_start as f64)),
+                            ("loss_end", Json::f(r.loss_end as f64)),
+                            ("bytes_seen", Json::u(r.bytes_seen as u64)),
+                            ("path", Json::s(r.path)),
+                            ("units", Json::u(texts.len() as u64)),
+                        ]),
+                    ),
+                    Err(e) => Response::error(500, &e.to_string()),
+                })
+            }
+
             ("POST", "model") => {
                 let Some(v) = req.body_json() else {
                     return Some(Response::error(400, "expected a JSON body"));
@@ -724,9 +786,13 @@ mod tests {
     }
 
     fn cfg_at(root: PathBuf, token: Option<String>) -> ServerConfig {
+        let config_path = root.join("cortex.json");
+        let mut m = ModelConfig::default();
+        m.backend = "fixture".into();
+        m.save(&config_path).unwrap();
         ServerConfig {
             store_root: root.join(".cortex"),
-            config_path: root.join("cortex.json"),
+            config_path,
             cache_root: root.join("cortex-cache"),
             project_root: root,
             bind: "127.0.0.1".to_string(),

@@ -42,9 +42,29 @@ pub struct Completion {
     pub raw: String,
 }
 
+#[derive(Debug, Clone)]
+pub struct TrainReport {
+    pub steps: usize,
+    pub loss_start: f32,
+    pub loss_end: f32,
+    pub bytes_seen: usize,
+    pub path: String,
+}
+
 pub trait Runtime: Send + Sync {
     fn complete(&self, req: &CompletionRequest) -> Result<Completion>;
     fn name(&self) -> &str;
     /// Hard limit of the model's context window in tokens (approximate).
     fn context_window(&self) -> usize;
+    /// In-process nets can train. HTTP/fixture runtimes return an error.
+    fn train(
+        &self,
+        _texts: &[String],
+        _steps: usize,
+    ) -> Result<TrainReport> {
+        Err(cortex_core::error::Error::Model(format!(
+            "{} cannot train in-process",
+            self.name()
+        )))
+    }
 }

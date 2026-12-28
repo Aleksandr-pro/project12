@@ -6,8 +6,9 @@
 что вы в неё положили, сама разбивает большие задачи на шаги и **доводит каждый
 шаг до проверенного результата** — командой, которая либо проходит, либо нет.
 
-Модель — локальная, без обязательных облачных API. Написана на Rust. Не больше
-2 ГБ на диске в виде модели.
+Модель — **своя нейросеть на Rust**, в том же процессе, что и ядро. Без
+llama.cpp, без облака, без обязательной загрузки чужих весов. Файл весов
+(`cortex.cortexnet`) не больше 2 ГБ.
 
 > **v0.1 — ядро + телефонный слой.** Сейчас в нём есть провенанс, память, поиск,
 > планирование, верификация, обратимое самоизменение и телефонный интерфейс
@@ -56,23 +57,19 @@ cortex init "my project"
 
 Появится `.cortex/` (долговременная память) и `cortex.json` (конфигурация модели).
 
-### 4. Поставить локальную модель в рамках 2 ГБ
+### 4. Своя нейросеть
+
+По умолчанию backend=`native`: GPT на чистом Rust внутри `cortex`. Первый запуск
+создаёт `cortex.cortexnet`. Дообучить на памяти проекта:
 
 ```bash
-./scripts/setup-model.sh check
-./scripts/setup-model.sh download             # Qwen2.5-Coder-1.5B Q8, ~1.6 ГБ
 ./scripts/setup-model.sh configure
-./scripts/setup-model.sh start                # llama-server на 127.0.0.1:8080
-```
-
-Проверить, что модель в бюджете и системе видна:
-
-```bash
+./scripts/setup-model.sh train 80
 cortex doctor
 ```
 
-Модель — это **файл на вашем диске**, а не часть cortex. cortex обращается к ней
-по localhost HTTP и никогда не отправляет данные наружу.
+Веса — **наш файл**, не GGUF и не чужой сервер. Замена модели = правка
+`cortex.json` / новый `.cortexnet`, без пересборки системы.
 
 ## Команды
 
@@ -87,12 +84,10 @@ cortex memory stats
 cortex memory unverified          # всё, что пока остаётся предположением
 cortex audit verify               # проверить хэш-цепочку аудита
 
-# модель
+# модель (своя, на Rust)
 cortex model show
-cortex model set backend llama-cpp
-cortex model set url  http://127.0.0.1:8080
-cortex model set name  qwen2.5-coder:1.5b
-cortex model set path  /models/Qwen2.5-Coder-1.5B-Instruct-Q8_0.gguf
+cortex model set backend native
+cortex model train 80
 
 # работа
 cortex ask "как устроена память?"
@@ -112,8 +107,8 @@ cortex server                          # http://127.0.0.1:8765
 cortex server --bind 0.0.0.0 --token "$CORTEX_TOKEN"
 ```
 
-С телефона: APK с GitHub Actions уже содержит ядро и поднимает его
-на `127.0.0.1:8765` само. Скачать: релиз
+С телефона: APK с GitHub Actions содержит ядро **и нашу сеть** (`libcortex.so`)
+и поднимает их на `127.0.0.1:8765`. Качать Qwen/llama не нужно. Скачать: релиз
 [cortex-mobile](https://github.com/Aleksandr-pro/project12/releases/tag/cortex-mobile).
 Интерфейс обновляется манифестом без переустановки APK. Подробности:
 [docs/MOBILE.md](docs/MOBILE.md).
@@ -138,7 +133,7 @@ $ cortex search "borrow checker"
 crates/
   cortex-core/     типы: provenance, confidence, status, knowledge, tasks
   cortex-store/    память: JSONL, BM25-индекс, хэш-цепочка аудита
-  cortex-model/    слой модели: Runtime trait, llama.cpp/Ollama, fixture
+  cortex-model/    слой модели: Runtime trait, своя сеть на Rust, fixture
   cortex-ingest/   URL / git / файлы / текст -> чанки -> память
   cortex-planner/  декомпозиция, выполнение шагов, верификация, самоизменение
   cortex-server/   локальный HTTP/JSON API и мобильный веб-интерфейс
@@ -146,7 +141,7 @@ crates/
 android/           тонкая WebView-оболочка (APK); UI живёт на сервере
 scripts/
   install-rust.sh   тулчейн без static.rust-lang.org
-  setup-model.sh    локальная модель в бюджете 2 ГБ
+  setup-model.sh    native-сеть: конфиг и дообучение в бюджете 2 ГБ
 docs/
   ARCHITECTURE.md   как это устроено
   ROADMAP.md        куда дальше

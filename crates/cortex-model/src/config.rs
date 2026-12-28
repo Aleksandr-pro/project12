@@ -4,13 +4,14 @@
 //! Swapping the model is a configuration change, not a code change — that is a
 //! hard requirement of the system.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use cortex_core::error::{Error, Result};
 use cortex_core::json::Json;
 
 use crate::fixture::FixtureRuntime;
 use crate::local::{BackendKind, LocalRuntime};
+use crate::native::NativeRuntime;
 use crate::runtime::Runtime;
 
 #[derive(Debug, Clone)]
@@ -30,15 +31,14 @@ impl Default for FixtureConfig {
 
 #[derive(Debug, Clone)]
 pub struct ModelConfig {
-    /// "llama-cpp" | "ollama" | "fixture"
+    /// "native" | "llama-cpp" | "ollama" | "fixture"
     pub backend: String,
     pub base_url: String,
     pub model: String,
     pub context_window: usize,
     pub max_tokens: usize,
     pub temperature: f64,
-    /// Optional path to the local model file, so the system can enforce the
-    /// "no more than 2 GB on disk" budget.
+    /// Path to `*.cortexnet` (native) or a foreign weight file. Budget: 2 GB.
     pub model_path: Option<String>,
     pub fixture: FixtureConfig,
 }
@@ -46,12 +46,12 @@ pub struct ModelConfig {
 impl Default for ModelConfig {
     fn default() -> Self {
         ModelConfig {
-            backend: "llama-cpp".to_string(),
-            base_url: "http://127.0.0.1:8080".to_string(),
-            model: "local".to_string(),
-            context_window: 8192,
-            max_tokens: 1024,
-            temperature: 0.2,
+            backend: "native".to_string(),
+            base_url: String::new(),
+            model: "cortex-native".to_string(),
+            context_window: 128,
+            max_tokens: 64,
+            temperature: 0.8,
             model_path: None,
             fixture: FixtureConfig::default(),
         }
@@ -111,11 +111,11 @@ impl ModelConfig {
         let backend = v
             .get("backend")
             .and_then(|x| x.as_str())
-            .unwrap_or("llama-cpp")
+            .unwrap_or("native")
             .to_string();
-        if BackendKind::from_str(&backend).is_none() && backend != "fixture" {
+        if !is_known_backend(&backend) {
             return Err(Error::Config(format!(
-                "unknown model backend '{}' (expected llama-cpp, ollama or fixture)",
+                "unknown model backend '{}' (expected native, llama-cpp, ollama or fixture)",
                 backend
             )));
         }
@@ -176,9 +176,17 @@ impl ModelConfig {
         })
     }
 
+    pub fn weights_path(&self) -> PathBuf {
+        match &self.model_path {
+            Some(p) if !p.is_empty() => PathBuf::from(p),
+            _ => PathBuf::from("cortex.cortexnet"),
+        }
+    }
+
     /// Build the runtime described by this configuration.
     pub fn build_runtime(&self) -> Result<Box<dyn Runtime>> {
         match self.backend.as_str() {
+            "native" => Ok(Box::new(NativeRuntime::open_or_create(&self.weights_path())?)),
             "fixture" => {
                 let mut rt = FixtureRuntime::new("fixture", self.fixture.default.clone())
                     .with_context_window(self.context_window);
@@ -199,6 +207,10 @@ impl ModelConfig {
             }
         }
     }
+}
+
+fn is_known_backend(s: &str) -> bool {
+    s == "native" || s == "fixture" || BackendKind::from_str(s).is_some()
 }
 
 #[cfg(test)]
@@ -230,6 +242,28 @@ mod tests {
             ..Default::default()
         };
         assert!(ModelConfig::from_json(&c.to_json()).is_err());
+    }
+
+    #[test]
+    fn builds_native() {
+        let dir = std::env::temp_dir().join(format!(
+            "cortex-cfg-native-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("n.cortexnet");
+        let c = ModelConfig {
+            backend: "native".into(),
+            model_path: Some(p.display().to_string()),
+            ..Default::default()
+        };
+        let rt = c.build_runtime().unwrap();
+        assert_eq!(rt.name(), "cortex-native");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

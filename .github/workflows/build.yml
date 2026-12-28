@@ -119,52 +119,7 @@ jobs:
           chmod +x android/app/src/main/jniLibs/arm64-v8a/libcortex.so
           ls -lh android/app/src/main/jniLibs/arm64-v8a/libcortex.so
           file android/app/src/main/jniLibs/arm64-v8a/libcortex.so || true
-
-      - name: Cross-compile llama-server for arm64-v8a
-        working-directory: ${{ github.workspace }}
-        env:
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
-        run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake ninja-build
-          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "$RUNNER_TEMP/llama.cpp"
-          cmake -S "$RUNNER_TEMP/llama.cpp" -B "$RUNNER_TEMP/llama-android" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-28 \
-            -DANDROID_STL=c++_shared \
-            -DCMAKE_C_FLAGS="-Wl,-z,max-page-size=16384" \
-            -DCMAKE_CXX_FLAGS="-Wl,-z,max-page-size=16384" \
-            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
-            -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" \
-            -DGGML_NATIVE=OFF \
-            -DGGML_OPENMP=OFF \
-            -DGGML_LLAMAFILE=OFF \
-            -DLLAMA_OPENSSL=OFF \
-            -DLLAMA_CURL=OFF \
-            -DBUILD_SHARED_LIBS=OFF \
-            -DLLAMA_BUILD_TESTS=OFF \
-            -DLLAMA_BUILD_EXAMPLES=OFF \
-            -DLLAMA_BUILD_TOOLS=ON \
-            -DLLAMA_BUILD_SERVER=ON
-          cmake --build "$RUNNER_TEMP/llama-android" --config Release --target llama-server \
-            || cmake --build "$RUNNER_TEMP/llama-android" --config Release --target server \
-            || cmake --build "$RUNNER_TEMP/llama-android" --config Release
-          BIN=$(find "$RUNNER_TEMP/llama-android" -type f \( -name llama-server -o -name server \) | head -n 1)
-          echo "llama-server=$BIN"
-          test -n "$BIN"
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp "$BIN" android/app/src/main/jniLibs/arm64-v8a/libllama-server.so
-          chmod +x android/app/src/main/jniLibs/arm64-v8a/libllama-server.so
-          LIBCXX=$(find "$ANDROID_NDK_HOME" -path '*aarch64-linux-android*/libc++_shared.so' | head -n 1)
-          if [ -n "$LIBCXX" ]; then
-            cp "$LIBCXX" android/app/src/main/jniLibs/arm64-v8a/libc++_shared.so
-          fi
-          find "$RUNNER_TEMP/llama-android" -name '*.so' -print -exec cp {} android/app/src/main/jniLibs/arm64-v8a/ \; || true
-          ls -lh android/app/src/main/jniLibs/arm64-v8a/
-          file android/app/src/main/jniLibs/arm64-v8a/libllama-server.so || true
+          test ! -e android/app/src/main/jniLibs/arm64-v8a/libllama-server.so
 
       - name: Install Gradle 8.9
         working-directory: ${{ github.workspace }}
@@ -178,7 +133,7 @@ jobs:
         run: |
           set -euo pipefail
           test -f app/src/main/jniLibs/arm64-v8a/libcortex.so
-          test -f app/src/main/jniLibs/arm64-v8a/libllama-server.so
+          test ! -e app/src/main/jniLibs/arm64-v8a/libllama-server.so
           gradle --version
           gradle :app:assembleDebug --no-daemon --stacktrace
           find app/build/outputs -name "*.apk" -printf "%p %s bytes\n"
@@ -192,10 +147,13 @@ jobs:
           echo "apk=$APK"
           test -n "$APK" && test -f "$APK"
           unzip -l "$APK" | grep libcortex.so
-          unzip -l "$APK" | grep libllama-server.so
+          if unzip -l "$APK" | grep -q llama; then
+            echo "llama must not be in the APK"
+            exit 1
+          fi
           SIZE=$(stat -c%s "$APK")
           echo "size=$SIZE"
-          test "$SIZE" -gt 1500000
+          test "$SIZE" -gt 200000
           cp "$APK" dist/cortex-debug.apk
           sha256sum dist/cortex-debug.apk | tee dist/SHA256SUMS.txt
           ls -lh dist
@@ -229,13 +187,23 @@ jobs:
         run: |
           set -euo pipefail
           ls -lh dist
-          NOTES=$'## cortex 0.2 — нейросеть на телефоне\n\nВ APK: ядро **и** llama-server. Сами веса модели в APK не входят (лимит 2 ГБ).\n\n1. Установите `cortex-debug.apk` (arm64).\n2. При первом запуске нажмите **Скачать Qwen2.5-Coder 1.5B (~1 ГБ)** — один раз, лучше по Wi-Fi.\n3. Дождитесь «нейросеть готова» — дальше всё локально, облако не используется.\n\nЕсли мало места: TinyLlama 1.1B (~0.7 ГБ), слабее в коде.\n\nЕсли «не устанавливается» поверх старой сборки — удалите её один раз.'
+          cat > /tmp/cortex-notes.md <<'EOF'
+          ## cortex 0.3 — своя нейросеть на Rust
+
+          В APK одно ядро: `libcortex.so`. Сеть **наша**, на Rust, внутри этого процесса. Нет llama.cpp, нет Qwen/TinyLlama, качать GGUF не нужно.
+
+          1. Установите `cortex-debug.apk` (arm64).
+          2. Откройте приложение — ядро поднимается на `127.0.0.1:8765` и создаёт веса `cortex.cortexnet`.
+          3. Во вкладке «состояние» можно дообучить сеть на памяти проекта.
+
+          Если «не устанавливается» поверх старой сборки — удалите её один раз.
+          EOF
           if gh release view cortex-mobile >/dev/null 2>&1; then
             gh release upload cortex-mobile dist/cortex-debug.apk dist/SHA256SUMS.txt --clobber
-            gh release edit cortex-mobile --title "cortex mobile APK" --notes "$NOTES"
+            gh release edit cortex-mobile --title "cortex mobile APK" --notes-file /tmp/cortex-notes.md
           else
             gh release create cortex-mobile dist/cortex-debug.apk dist/SHA256SUMS.txt \
               --title "cortex mobile APK" \
-              --notes "$NOTES" \
+              --notes-file /tmp/cortex-notes.md \
               --prerelease
           fi
